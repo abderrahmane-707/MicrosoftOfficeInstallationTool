@@ -28,7 +28,7 @@ call :DESELECT_ALL
 :OFFICE_MENU
 cls
 echo.
-echo                                                 \\!//
+echo                                                 \\^^!//
 echo                                                 (o o)
 echo              -------------------------------oOOo-(_)-oOOo-------------------------------
 echo                                   Microsoft Office Installation Tool
@@ -51,17 +51,20 @@ if "%OPTM%,%OFILES%"=="%OFF%,%ON%" set "MOD_MSG=Offline Installation"
 if "%OPTL%"=="ar-sa" set "LANG_MSG=ar-sa"
 if "%OPTL%"=="en-us" set "LANG_MSG=en-us"
 if "%OPTL%"=="fr-fr" set "LANG_MSG=fr-fr"
+if "%OPTL%"=="MatchOS" set "LANG_MSG=Match OS"
 
 call :RENDER_COLUMNS
 
 echo.
-echo    [V] Version:      %VERSION_MSG%
-echo    [L] Language:     %LANG_MSG%
-echo    [M] Mode:         %MOD_MSG%
+if "%OPTA%"=="UNINSTALL" (set "ACT_MSG=Uninstall") else (set "ACT_MSG=Install")
+echo    [U] Action:       %ACT_MSG%
+if "%OPTA%"=="INSTALL" echo    [V] Version:      %VERSION_MSG%
+if "%OPTA%"=="INSTALL" echo    [L] Language:     %LANG_MSG%
+if "%OPTA%"=="INSTALL" echo    [M] Mode:         %MOD_MSG%
 echo.
 echo              ---------------------------------------------------------------------------
 echo.
-echo                   [A] Select All          [D] Deselect All             [0] Exit
+echo                      [A] Select All          [D] Deselect All          [0] Exit
 echo.
 
 echo Tip: you can select multiple items, e.g. 1,3,5 or 1-5 or 1-3,7,10-12
@@ -75,11 +78,13 @@ if /i "%choice%"=="M" (call :TOGGLE_MODE & goto OFFICE_MENU)
 if /i "%choice%"=="A" (call :SELECT_ALL & goto OFFICE_MENU)
 if /i "%choice%"=="D" (call :DESELECT_ALL & goto OFFICE_MENU)
 if /i "%choice%"=="S" goto CONTINUE
+if /i "%choice%"=="U" (call :TOGGLE_ACTION & goto OFFICE_MENU)
 
 call :MULTI_INPUT
 goto OFFICE_MENU
 
 :CONTINUE
+if "%OPTA%"=="UNINSTALL" goto UNINSTALL
 :: Collect every selected program into a single list, then check the selection in one go
 set "toInstall="
 for /L %%i in (1,1,%MAX_PROGS%) do (
@@ -117,8 +122,9 @@ exit /b
 echo. & echo Downloading Microsoft Office files 
 call :CONFIG
 "setup.exe" /download "%CONFIG_FILE%"
-if errorlevel 1 (
-    echo. & echo [ERROR] Downloading Microsoft Office files was failed
+set "RC=!errorlevel!"
+if not "!RC!"=="0" (
+    echo. & echo [ERROR] Downloading Microsoft Office files was failed - exit code: !RC!
     call :DEL_CONFIG
     pause & goto OFFICE_MENU
 )
@@ -128,8 +134,9 @@ goto END
 echo. & echo Installing Microsoft Office (using previously downloaded files)
 call :CONFIG
 "setup.exe" /configure "%CONFIG_FILE%"
-if errorlevel 1 (
-    echo. & echo [ERROR] Installing Microsoft Office (using previously downloaded files) was failed
+set "RC=!errorlevel!"
+if not "!RC!"=="0" (
+    echo. & echo [ERROR] Installing Microsoft Office ^(using previously downloaded files^) was failed - exit code: !RC!
     call :DEL_CONFIG
     pause & goto OFFICE_MENU
 )
@@ -147,8 +154,9 @@ goto END
 echo. & echo Downloading and Installing Microsoft Office
 call :CONFIG
 "setup.exe" /configure "%CONFIG_FILE%"
-if errorlevel 1 (
-    echo. & echo [ERROR] Downloading and Installing Microsoft Office was failed
+set "RC=!errorlevel!"
+if not "!RC!"=="0" (
+    echo. & echo [ERROR] Downloading and Installing Microsoft Office was failed - exit code: !RC!
     call :DEL_CONFIG
     pause & goto OFFICE_MENU
 )
@@ -160,8 +168,83 @@ reg add "HKLM\SOFTWARE\Microsoft\Office\Common\ClientTelemetry" /v "DisableTelem
 
 echo. & call :CHOICE "Do you want to activate Microsoft Office using (MAS)?"
 if %errorlevel% equ 1 (
-    echo The script will open in a new window. Follow the on-screen instructions
+    echo. & echo The script will open in a new window. Follow the on-screen instructions
     powershell -NoP -EP Bypass -c "irm https://get.activated.win | iex"
+)
+
+call :DEL_CONFIG
+echo. & echo The operation is done.
+pause & call :DESELECT_ALL & goto OFFICE_MENU
+
+
+:UNINSTALL
+echo. & echo Scanning installed Microsoft Office products
+call :DETECT_INSTALLED
+if not defined INST_SUITE if not defined INST_VISIO if not defined INST_PROJECT if not defined INST_PROOF (
+    echo. & echo [ERROR] No installed Microsoft Office Click-to-Run products were detected
+    pause & goto OFFICE_MENU
+)
+
+:: Split the selection into "installed" (to remove) and "not installed" (skipped)
+set "toRemove=" & set "notFound="
+for /L %%i in (1,1,%MAX_PROGS%) do (
+    if "!OPT%%i!"=="%ON%" (
+        if "!INST%%i!"=="%ON%" (
+            for %%V in (ITEM%%i) do set toRemove=!toRemove!"!%%V!" 
+        ) else (
+            for %%V in (ITEM%%i) do set notFound=!notFound!"!%%V!" 
+            set "OPT%%i=%OFF%"
+        )
+    )
+)
+
+if not defined toRemove if not defined notFound (
+    echo. & echo No programs selected
+    pause & goto OFFICE_MENU
+)
+
+cls
+if defined notFound (
+    echo Not installed, will be skipped:
+    for %%P in (!notFound!) do echo     - %%~P
+    echo.
+)
+if not defined toRemove (
+    echo None of the selected programs are installed
+    pause & goto OFFICE_MENU
+)
+
+echo Programs that will be REMOVED:
+for %%P in (!toRemove!) do echo     - %%~P
+
+echo. & echo All other installed Office programs will be kept.
+echo. & call :CHOICE "Do you want to continue?"
+if errorlevel 2 (
+    echo. & echo The operation was cancelled
+    pause & goto OFFICE_MENU
+)
+
+set "USE_VER=1"
+
+:UNINSTALL_RUN
+echo. & echo Removing selected Microsoft Office programs
+call :UNINSTALL_CONFIG
+"setup.exe" /configure "%CONFIG_FILE%"
+set "RC=!errorlevel!"
+if not "!RC!"=="0" (
+    call :DEL_CONFIG
+    echo. & echo [ERROR] Removing the selected Microsoft Office programs was failed - exit code: !RC!
+    if defined INST_VER if "!USE_VER!"=="1" (
+        echo.
+        echo The installed build %INST_VER% may no longer be available on Microsoft servers.
+        echo Retrying without a fixed version may update Office to the latest build.
+        call :CHOICE "Retry without a fixed version?"
+        if not errorlevel 2 (
+            set "USE_VER=0"
+            goto UNINSTALL_RUN
+        )
+    )
+    pause & goto OFFICE_MENU
 )
 
 call :DEL_CONFIG
@@ -209,8 +292,11 @@ if exist "Office\Data\*.cab" (
 :: Set default Office version
 set "OPTV=2021"
 
-:: Language: ar-sa, en-us, fr-fr
+:: Language: ar-sa, en-us, fr-fr, MatchOS (uses the language of the installed Windows)
 set "OPTL=en-us"
+
+:: Action: INSTALL or UNINSTALL
+set "OPTA=INSTALL"
 
 goto :eof
 
@@ -229,6 +315,17 @@ set "ITEM9=Project"
 set "ITEM10=Proofing Tools"
 set "ITEM11=Teams"
 set "ITEM12=OneDrive"
+
+:: ODT app IDs for the apps that belong to the main Office suite (used by ExcludeApp)
+set "APP1=Word"
+set "APP2=Excel"
+set "APP3=PowerPoint"
+set "APP4=Outlook"
+set "APP5=OneNote"
+set "APP6=Publisher"
+set "APP7=Access"
+set "APP11=Teams"
+set "APP12=OneDrive"
 goto :eof
 
 :: Renders items in three columns, marking selected ones with *
@@ -302,6 +399,10 @@ if defined invalid (
 )
 goto :eof
 
+:TOGGLE_ACTION
+if "%OPTA%"=="INSTALL" (set "OPTA=UNINSTALL") else (set "OPTA=INSTALL")
+goto :eof
+
 :TOGGLE_MODE
 if "%OPTM%"=="%ON%" (set "OPTM=%OFF%") else (set "OPTM=%ON%")
 goto :eof
@@ -319,7 +420,133 @@ if "%OPTV%"=="365" (set "OPTV=2024") else if "%OPTV%"=="2024" (set "OPTV=2021") 
 goto :eof
 
 :TOGGLE_LANGUAGE
-if "%OPTL%"=="ar-sa" (set "OPTL=en-us") else if "%OPTL%"=="en-us" (set "OPTL=fr-fr") else (set "OPTL=ar-sa")
+if "%OPTL%"=="ar-sa" (set "OPTL=en-us") else if "%OPTL%"=="en-us" (set "OPTL=fr-fr") else if "%OPTL%"=="fr-fr" (set "OPTL=MatchOS") else (set "OPTL=ar-sa")
+goto :eof
+
+:: Detect what is currently installed (Click-to-Run registry)
+:DETECT_INSTALLED
+set "INST_SUITE=" & set "INST_VISIO=" & set "INST_PROJECT=" & set "INST_PROOF="
+set "INST_CPU=" & set "INST_LANG=" & set "INST_VER=" & set "INST_CHANNEL=" & set "EXCL="
+for /L %%i in (1,1,%MAX_PROGS%) do set "INST%%i=%OFF%"
+
+set "C2R=HKLM\SOFTWARE\Microsoft\Office\ClickToRun\Configuration"
+
+set "PRODIDS="
+for /f "tokens=2,*" %%A in ('reg query "%C2R%" /v ProductReleaseIds 2^>nul ^| find "ProductReleaseIds"') do set "PRODIDS=%%B"
+if not defined PRODIDS goto :eof
+
+for /f "tokens=2,*" %%A in ('reg query "%C2R%" /v Platform 2^>nul ^| find "Platform"') do (
+    if /i "%%B"=="x86" (set "INST_CPU=32") else (set "INST_CPU=64")
+)
+for /f "tokens=2,*" %%A in ('reg query "%C2R%" /v ClientCulture 2^>nul ^| find "ClientCulture"') do set "INST_LANG=%%B"
+for /f "tokens=2,*" %%A in ('reg query "%C2R%" /v VersionToReport 2^>nul ^| find "VersionToReport"') do set "INST_VER=%%B"
+
+:: Split product IDs: suite / Visio / Project / Proofing Tools
+set "PRODIDS=!PRODIDS:,= !"
+for %%P in (!PRODIDS!) do (
+    set "pid=%%P"
+    set "kind=SUITE"
+    if not "!pid:Visio=!"=="!pid!" set "kind=VISIO"
+    if not "!pid:Project=!"=="!pid!" set "kind=PROJECT"
+    if not "!pid:Proofing=!"=="!pid!" set "kind=PROOF"
+    if not "!pid:LanguagePack=!"=="!pid!" set "kind=SKIP"
+    if "!kind!"=="SUITE" set "INST_SUITE=%%P"
+    if "!kind!"=="VISIO" set "INST_VISIO=%%P"
+    if "!kind!"=="PROJECT" set "INST_PROJECT=%%P"
+    if "!kind!"=="PROOF" set "INST_PROOF=%%P"
+)
+
+if defined INST_VISIO   set "INST8=%ON%"
+if defined INST_PROJECT set "INST9=%ON%"
+if defined INST_PROOF   set "INST10=%ON%"
+
+if defined INST_SUITE (
+    for %%Y in (2024 2021 2019 2016) do (
+        if not "!INST_SUITE:%%Y=!"=="!INST_SUITE!" set "INST_CHANNEL=PerpetualVL%%Y"
+    )
+    for /f "tokens=2,*" %%A in ('reg query "%C2R%" /v "!INST_SUITE!.ExcludedApps" 2^>nul ^| find "ExcludedApps"') do set "EXCL=%%B"
+    for %%i in (1 2 3 4 5 6 7 11 12) do call :CHECK_EXCL %%i !APP%%i!
+)
+goto :eof
+
+:CHECK_EXCL
+:: %1 = item index, %2 = ODT app id
+set "INST%~1=%ON%"
+echo ,%EXCL%,| find /i ",%~2," >nul && set "INST%~1=%OFF%"
+goto :eof
+
+:COUNT_EXTRA
+:: Counts extra suite apps (Lync / Groove) that are installed so they are not lost
+echo ,%EXCL%,| find /i ",%~1," >nul || set /a KEEP_SUITE+=1
+goto :eof
+
+:: Build removal configuration
+:UNINSTALL_CONFIG
+echo Creating Removal Configuration File
+call :DEL_CONFIG
+
+set "LANG_ID=%INST_LANG%"
+if not defined LANG_ID set "LANG_ID=%OPTL%"
+set "CPU_ID=%INST_CPU%"
+if not defined CPU_ID set "CPU_ID=%CPU%"
+set "CH_ATTR="
+if defined INST_CHANNEL set "CH_ATTR= Channel="%INST_CHANNEL%""
+set "VER_ATTR="
+if defined INST_VER if not "%USE_VER%"=="0" set "VER_ATTR= Version="%INST_VER%""
+
+:: Count suite apps to remove / to keep
+set /a SEL_SUITE=0, KEEP_SUITE=0
+for %%i in (1 2 3 4 5 6 7 11 12) do (
+    if "!INST%%i!"=="%ON%" (
+        if "!OPT%%i!"=="%ON%" (set /a SEL_SUITE+=1) else (set /a KEEP_SUITE+=1)
+    )
+)
+if defined INST_SUITE (
+    call :COUNT_EXTRA lync
+    call :COUNT_EXTRA groove
+)
+
+set "NEED_REMOVE=0"
+if %SEL_SUITE% gtr 0 if %KEEP_SUITE% equ 0 set "NEED_REMOVE=1"
+if "%OPT8%"=="%ON%" set "NEED_REMOVE=1"
+if "%OPT9%"=="%ON%" set "NEED_REMOVE=1"
+if "%OPT10%"=="%ON%" set "NEED_REMOVE=1"
+
+echo ^<?xml version="1.0" encoding="utf-8"?^> > "%CONFIG_FILE%"
+echo ^<Configuration^> >> "%CONFIG_FILE%"
+
+:: Remove only selected apps of the suite, keep the others
+if %SEL_SUITE% gtr 0 if %KEEP_SUITE% gtr 0 (
+    echo    ^<Add OfficeClientEdition="%CPU_ID%"%CH_ATTR%%VER_ATTR%^> >> "%CONFIG_FILE%"
+    echo      ^<Product ID="%INST_SUITE%"^> >> "%CONFIG_FILE%"
+    echo        ^<Language ID="%LANG_ID%" /^> >> "%CONFIG_FILE%"
+    for %%X in (!EXCL:,= !) do echo        ^<ExcludeApp ID="%%X" /^> >> "%CONFIG_FILE%"
+    for %%i in (1 2 3 4 5 6 7 11 12) do (
+        if "!INST%%i!"=="%ON%" if "!OPT%%i!"=="%ON%" (
+            for %%V in (APP%%i) do echo        ^<ExcludeApp ID="!%%V!" /^> >> "%CONFIG_FILE%"
+        )
+    )
+    echo      ^</Product^> >> "%CONFIG_FILE%"
+    echo    ^</Add^> >> "%CONFIG_FILE%"
+)
+
+if "%NEED_REMOVE%"=="1" (
+    echo    ^<Remove All="FALSE"^> >> "%CONFIG_FILE%"
+    if %SEL_SUITE% gtr 0 if %KEEP_SUITE% equ 0 echo      ^<Product ID="%INST_SUITE%" /^> >> "%CONFIG_FILE%"
+    if "%OPT8%"=="%ON%" echo      ^<Product ID="%INST_VISIO%" /^> >> "%CONFIG_FILE%"
+    if "%OPT9%"=="%ON%" echo      ^<Product ID="%INST_PROJECT%" /^> >> "%CONFIG_FILE%"
+    if "%OPT10%"=="%ON%" echo      ^<Product ID="%INST_PROOF%" /^> >> "%CONFIG_FILE%"
+    echo    ^</Remove^> >> "%CONFIG_FILE%"
+)
+
+echo    ^<Display Level="Full" AcceptEULA="TRUE" /^> >> "%CONFIG_FILE%"
+echo    ^<Property Name="ForceAppShutdown" Value="TRUE" /^> >> "%CONFIG_FILE%"
+echo ^</Configuration^> >> "%CONFIG_FILE%"
+
+if not exist "%CONFIG_FILE%" (
+    echo. & echo [ERROR] Failed to create configuration file!
+    pause & goto OFFICE_MENU
+)
 goto :eof
 
 :CONFIG
@@ -371,6 +598,8 @@ if "%NEEDMAIN%"=="%ON%" (
         echo        ^<Language ID="en-us" /^> >> "%CONFIG_FILE%"
     ) else if "%OPTL%"=="fr-fr" (
         echo        ^<Language ID="fr-fr" /^> >> "%CONFIG_FILE%"
+    ) else if "%OPTL%"=="MatchOS" (
+        echo        ^<Language ID="MatchOS" /^> >> "%CONFIG_FILE%"
     )
 
     echo        ^<ExcludeApp ID="Lync" /^> >> "%CONFIG_FILE%"
@@ -408,6 +637,8 @@ if "%OPT8%"=="%ON%" (
         echo        ^<Language ID="en-us" /^> >> "%CONFIG_FILE%"
     ) else if "%OPTL%"=="fr-fr" (
         echo        ^<Language ID="fr-fr" /^> >> "%CONFIG_FILE%"
+    ) else if "%OPTL%"=="MatchOS" (
+        echo        ^<Language ID="MatchOS" /^> >> "%CONFIG_FILE%"
     )
     echo        ^<ExcludeApp ID="Bing" /^> >> "%CONFIG_FILE%"
     echo      ^</Product^> >> "%CONFIG_FILE%"
@@ -431,6 +662,8 @@ if "%OPT9%"=="%ON%" (
         echo        ^<Language ID="en-us" /^> >> "%CONFIG_FILE%"
     ) else if "%OPTL%"=="fr-fr" (
         echo        ^<Language ID="fr-fr" /^> >> "%CONFIG_FILE%"
+    ) else if "%OPTL%"=="MatchOS" (
+        echo        ^<Language ID="MatchOS" /^> >> "%CONFIG_FILE%"
     )
     echo        ^<ExcludeApp ID="Bing" /^> >> "%CONFIG_FILE%"
     echo      ^</Product^> >> "%CONFIG_FILE%"
@@ -444,6 +677,8 @@ if "%OPT10%"=="%ON%" (
         echo        ^<Language ID="en-us" /^> >> "%CONFIG_FILE%"
     ) else if "%OPTL%"=="fr-fr" (
         echo        ^<Language ID="fr-fr" /^> >> "%CONFIG_FILE%"
+    ) else if "%OPTL%"=="MatchOS" (
+        echo        ^<Language ID="MatchOS" /^> >> "%CONFIG_FILE%"
     )
     echo        ^<ExcludeApp ID="Bing" /^> >> "%CONFIG_FILE%"
     echo      ^</Product^> >> "%CONFIG_FILE%"
