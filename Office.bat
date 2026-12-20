@@ -289,7 +289,7 @@ if exist "Office\Data\*.cab" (
 )
 
 :: Set default Office version
-set "OPTV=2021"
+set "OPTV=365"
 
 :: Language: ar-sa, en-us, fr-fr, MatchOS (uses the language of the installed Windows)
 set "OPTL=en-us"
