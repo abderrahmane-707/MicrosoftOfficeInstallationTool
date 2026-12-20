@@ -1,28 +1,60 @@
-# MicrosoftOfficeInstallationTool
+# 🛠️ Microsoft Office Installation Tool
 
-A simple interactive command-line tool for installing Microsoft Office.
+An interactive command-line tool built on the **Office Deployment Tool (ODT)** for installing and removing
+Microsoft Office versions through a simple menu-driven interface.
 
-## Features
+---
 
-- **Office Pack** — Word, Excel, PowerPoint, Outlook, OneNote, Publisher, Access, Visio,
-  Project, Proofing Tools, Teams, OneDrive
-- **Version** — Office 365, 2021, 2019, 2016
-- **Language** — English (en-us) / Arabic (ar-sa)
-- **Installation mode**
-  - Online Installation
-  - Download Offline Files
-  - Offline Installation (using previously downloaded files)
-- **Privacy** Automatically disables Office Telemetry after installation
-- **Activation** Activate the package using (MAS) script
+## ✨ Features
 
-## Usage
+- 📦 Install **Office 365 / 2024 / 2021 / 2019 / 2016**
+- 🌐 Three installation modes:
+  - **Online Installation** — download and install directly
+  - **Download Offline Files** — download only
+  - **Offline Installation** — install from previously downloaded files
+- 🌍 Language support: `ar-sa`, `en-us`, `fr-fr`, `Match OS`
+- 🎯 Fine-grained component selection: Word, Excel, PowerPoint, Outlook, OneNote, Publisher, Access, Visio, Project, Proofing Tools, Teams, OneDrive
+- 🗑️ **Selective uninstall** of installed Office products while keeping the rest
+- 🔒 Disables Microsoft Office Telemetry after installation
+- 🔑 Optional Office activation via MAS
 
-1. Clone the repository:
+---
+
+## 📋 Requirements
+
+| Requirement | Details |
+|-------------|---------|
+| **Operating System** | Windows 10 / 11 |
+| **Privileges** | Administrator (required) |
+| **Disk Space** | Depends on version and components (approx. 2–6 GB) |
+| **Internet** | Required for Online Installation or Download mode |
+
+---
+
+## 🚀 Usage
+
+1. TURN OFF your antivirus protections (e.g. Windows Defender...)
+2. Clone the repository:
 ```cmd
 git clone https://github.com/abderrahmane-707/MicrosoftOfficeInstallationTool.git
 ```
-2. Right-click `office.bat` and choose **Run as administrator**.
-3. Use the number keys to select/deselect the apps you want (e.g. `1,3,5` or `1-5`).
-4. Press `V` to change the Office version, `L` to change the language, `M` to toggle Online/Offline mode.
-5. Press `A` to select all apps, `D` to deselect all.
-6. Press `S` to start, then confirm to begin the installation.
+3. Right-click `office.bat` and choose **Run as administrator**.
+4. Select the desired components from the menu, then press `S` to start.
+
+---
+
+## ⌨️ Menu Keys
+
+| Key | Function |
+|-----|----------|
+| `1` – `12` | Toggle a specific component on/off |
+| `A` | Select all |
+| `D` | Deselect all |
+| `U` | Toggle between Install / Uninstall |
+| `V` | Toggle Office version |
+| `L` | Toggle language |
+| `M` | Toggle installation mode |
+| `S` | Start the operation |
+| `0` | Exit |
+
+---
