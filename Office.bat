@@ -67,8 +67,7 @@ echo.
 echo                      [A] Select All          [D] Deselect All          [0] Exit
 echo.
 
-echo Tip: you can select multiple items, e.g. 1,3,5 or 1-5 or 1-3,7,10-12
-set "choice=" & set /p "choice=--> Select an option(s) and press [S] to Start: "
+set "choice=" & set /p "choice=--> Select an option and press [S] to Start: "
 
 if "%choice%"=="" goto OFFICE_MENU
 if "%choice%"=="0" exit /b
@@ -80,7 +79,7 @@ if /i "%choice%"=="D" (call :DESELECT_ALL & goto OFFICE_MENU)
 if /i "%choice%"=="S" goto CONTINUE
 if /i "%choice%"=="U" (call :TOGGLE_ACTION & goto OFFICE_MENU)
 
-call :MULTI_INPUT
+call :TOGGLE_ITEM
 goto OFFICE_MENU
 
 :CONTINUE
@@ -350,51 +349,19 @@ for /L %%r in (1,1,%ROWS%) do (
 )
 goto :eof
 
-:MULTI_INPUT
-set "invalid="
-set "tokens=!choice:,= !"
-
-for %%G in (%tokens%) do (
-    set "tok=%%G"
-    set "matched=0"
-    set "noHyphen=!tok:-=!"
-
-    if not "!tok!"=="!noHyphen!" (
-        set "rangeStart=" & set "rangeEnd="
-        for /f "tokens=1,2 delims=-" %%X in ("!tok!") do (
-            set "rangeStart=%%X"
-            set "rangeEnd=%%Y"
+:TOGGLE_ITEM
+set "isNum=1" & for /f "delims=0123456789" %%C in ("%choice%") do set "isNum=0"
+set "matched=0"
+if "%isNum%"=="1" (
+    if %choice% geq 1 if %choice% leq %MAX_PROGS% (
+        for %%V in (OPT%choice%) do (
+            if "!%%V!"=="%ON%" (set "%%V=%OFF%") else (set "%%V=%ON%")
         )
-        set "isNum1=1" & for /f "delims=0123456789" %%C in ("!rangeStart!") do set "isNum1=0"
-        set "isNum2=1" & for /f "delims=0123456789" %%C in ("!rangeEnd!") do set "isNum2=0"
-
-        if defined rangeStart if defined rangeEnd if "!isNum1!!isNum2!"=="11" (
-            if !rangeStart! geq 1 if !rangeEnd! leq !MAX_PROGS! if !rangeStart! leq !rangeEnd! (
-                for /L %%N in (!rangeStart!,1,!rangeEnd!) do (
-                    for %%V in (OPT%%N) do (
-                        if "!%%V!"=="%ON%" (set "%%V=%OFF%") else (set "%%V=%ON%")
-                    )
-                )
-                set "matched=1"
-            )
-        )
-    ) else (
-        set "isNum=1" & for /f "delims=0123456789" %%C in ("!tok!") do set "isNum=0"
-        if "!isNum!"=="1" if defined tok (
-            if !tok! geq 1 if !tok! leq !MAX_PROGS! (
-                for %%V in (OPT!tok!) do (
-                    if "!%%V!"=="%ON%" (set "%%V=%OFF%") else (set "%%V=%ON%")
-                )
-                set "matched=1"
-            )
-        )
+        set "matched=1"
     )
-
-    if "!matched!"=="0" set "invalid=!invalid! !tok!"
 )
-
-if defined invalid (
-    echo. & echo Invalid or out-of-range input:!invalid!
+if "!matched!"=="0" (
+    echo. & echo Invalid or out-of-range input: %choice%
     pause
 )
 goto :eof
@@ -490,9 +457,9 @@ if not defined LANG_ID set "LANG_ID=%OPTL%"
 set "CPU_ID=%INST_CPU%"
 if not defined CPU_ID set "CPU_ID=%CPU%"
 set "CH_ATTR="
-if defined INST_CHANNEL set "CH_ATTR= Channel="%INST_CHANNEL%""
+if defined INST_CHANNEL set "CH_ATTR= Channel="%INST_CHANNEL%"" 
 set "VER_ATTR="
-if defined INST_VER if not "%USE_VER%"=="0" set "VER_ATTR= Version="%INST_VER%""
+if defined INST_VER if not "%USE_VER%"=="0" set "VER_ATTR= Version="%INST_VER%"" 
 
 :: Count suite apps to remove / to keep
 set /a SEL_SUITE=0, KEEP_SUITE=0
