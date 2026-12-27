@@ -40,7 +40,6 @@ if "%OPTV%"=="365" set "VERSION_MSG=Office 365"
 if "%OPTV%"=="2024" set "VERSION_MSG=Office 2024 (LTSC)"
 if "%OPTV%"=="2021" set "VERSION_MSG=Office 2021"
 if "%OPTV%"=="2019" set "VERSION_MSG=Office 2019"
-if "%OPTV%"=="2016" set "VERSION_MSG=Office 2016"
 
 :: Set installation mode message
 if "%OPTM%"=="%ON%" set "MOD_MSG=Online Installation"
@@ -48,9 +47,7 @@ if "%OPTM%,%OFILES%"=="%OFF%,%OFF%" set "MOD_MSG=Download Offline Files"
 if "%OPTM%,%OFILES%"=="%OFF%,%ON%" set "MOD_MSG=Offline Installation"
 
 :: Set language message
-if "%OPTL%"=="ar-sa" set "LANG_MSG=ar-sa"
-if "%OPTL%"=="en-us" set "LANG_MSG=en-us"
-if "%OPTL%"=="fr-fr" set "LANG_MSG=fr-fr"
+set "LANG_MSG=%OPTL%"
 if "%OPTL%"=="MatchOS" set "LANG_MSG=Match OS"
 
 call :RENDER_COLUMNS
@@ -84,11 +81,22 @@ goto OFFICE_MENU
 
 :CONTINUE
 if "%OPTA%"=="UNINSTALL" goto UNINSTALL
-:: Collect every selected program into a single list, then check the selection in one go
+
+:: Publisher is only offered for Office 2021 and 2019
+set "NO_PUB=0"
+if "%OPTV%"=="365" set "NO_PUB=1"
+if "%OPTV%"=="2024" set "NO_PUB=1"
+if "%NO_PUB%"=="1" if "%OPT6%"=="%ON%" (
+    set "OPT6=%OFF%"
+    echo. & echo Publisher is not available for this version and was deselected
+    pause & goto OFFICE_MENU
+)
+
+:: Collect every selected program into a single quoted list
 set "toInstall="
 for /L %%i in (1,1,%MAX_PROGS%) do (
     if "!OPT%%i!"=="%ON%" (
-        for %%V in (ITEM%%i) do set "toInstall=!toInstall!;!%%V!"
+        for %%V in (ITEM%%i) do set "toInstall=!toInstall! "!%%V!""
     )
 )
 
@@ -98,7 +106,7 @@ if not defined toInstall (
 )
 
 cls & echo Selected programs:
-for %%P in (!toInstall!) do echo     - %%P
+for %%P in (!toInstall!) do echo     - %%~P
 
 echo.
 echo    Installation Architecture: %ARCH_MSG%
@@ -109,7 +117,7 @@ echo    Installation Mode: %MOD_MSG%
 echo. & call :CHOICE "Do you want to continue?"
 if errorlevel 2 (
     echo. & echo The operation was cancelled
-	pause & goto OFFICE_MENU
+    pause & goto OFFICE_MENU
 )
 
 if "%OPTM%"=="%ON%" goto ONLINE_INSTALL
@@ -118,44 +126,53 @@ if "%OPTM%,%OFILES%"=="%OFF%,%ON%" goto OFFLINE_INSTALL
 exit /b
 
 :DOWNLOAD_FILES
-echo. & echo Downloading Microsoft Office files 
+echo. & echo Downloading Microsoft Office files
 call :CONFIG
+if errorlevel 1 (pause & goto OFFICE_MENU)
 "setup.exe" /download "%CONFIG_FILE%"
 set "RC=!errorlevel!"
 if not "!RC!"=="0" (
-    echo. & echo [ERROR] Downloading Microsoft Office files was failed - exit code: !RC!
+    echo. & echo [ERROR] Downloading Microsoft Office files failed - exit code: !RC!
     call :DEL_CONFIG
     pause & goto OFFICE_MENU
 )
-goto END
+:: Mark offline files as available and return to the menu
+set "OFILES=%ON%"
+call :DEL_CONFIG
+echo. & echo Download completed
+pause & goto OFFICE_MENU
 
 :OFFLINE_INSTALL
 echo. & echo Installing Microsoft Office (using previously downloaded files)
 call :CONFIG
+if errorlevel 1 (pause & goto OFFICE_MENU)
 "setup.exe" /configure "%CONFIG_FILE%"
 set "RC=!errorlevel!"
 if not "!RC!"=="0" (
-    echo. & echo [ERROR] Installing Microsoft Office ^(using previously downloaded files^) was failed - exit code: !RC!
+    echo. & echo [ERROR] Installing Microsoft Office from downloaded files failed - exit code: !RC!
     call :DEL_CONFIG
     pause & goto OFFICE_MENU
 )
 
 echo. & call :CHOICE "Deleting Microsoft Office Installation Files?"
-if %errorlevel% equ 1 (
-    rd /s /q "Office"
-    if exist "Office" (
-        echo [ERROR] Could not delete Microsoft Office Installation Files: %~dp0Office
-    )
+if errorlevel 2 goto END
+rd /s /q "Office"
+if exist "Office" (
+    echo [ERROR] Could not delete Microsoft Office Installation Files: !CD!\Office
+) else (
+    set "OFILES=%OFF%"
+    set "OPTM=%ON%"
 )
 goto END
 
 :ONLINE_INSTALL
 echo. & echo Downloading and Installing Microsoft Office
 call :CONFIG
+if errorlevel 1 (pause & goto OFFICE_MENU)
 "setup.exe" /configure "%CONFIG_FILE%"
 set "RC=!errorlevel!"
 if not "!RC!"=="0" (
-    echo. & echo [ERROR] Downloading and Installing Microsoft Office was failed - exit code: !RC!
+    echo. & echo [ERROR] Downloading and Installing Microsoft Office failed - exit code: !RC!
     call :DEL_CONFIG
     pause & goto OFFICE_MENU
 )
@@ -189,9 +206,9 @@ set "toRemove=" & set "notFound="
 for /L %%i in (1,1,%MAX_PROGS%) do (
     if "!OPT%%i!"=="%ON%" (
         if "!INST%%i!"=="%ON%" (
-            for %%V in (ITEM%%i) do set toRemove=!toRemove!"!%%V!" 
+            for %%V in (ITEM%%i) do set "toRemove=!toRemove! "!%%V!""
         ) else (
-            for %%V in (ITEM%%i) do set notFound=!notFound!"!%%V!" 
+            for %%V in (ITEM%%i) do set "notFound=!notFound! "!%%V!""
             set "OPT%%i=%OFF%"
         )
     )
@@ -228,11 +245,12 @@ set "USE_VER=1"
 :UNINSTALL_RUN
 echo. & echo Removing selected Microsoft Office programs
 call :UNINSTALL_CONFIG
+if errorlevel 1 (pause & goto OFFICE_MENU)
 "setup.exe" /configure "%CONFIG_FILE%"
 set "RC=!errorlevel!"
 if not "!RC!"=="0" (
     call :DEL_CONFIG
-    echo. & echo [ERROR] Removing the selected Microsoft Office programs was failed - exit code: !RC!
+    echo. & echo [ERROR] Removing the selected Microsoft Office programs failed - exit code: !RC!
     if defined INST_VER if "!USE_VER!"=="1" (
         echo.
         echo The installed build %INST_VER% may no longer be available on Microsoft servers.
@@ -349,19 +367,18 @@ for /L %%r in (1,1,%ROWS%) do (
 )
 goto :eof
 
+:: Toggles one item; delayed expansion keeps unusual input from breaking the parser
 :TOGGLE_ITEM
 set "isNum=1" & for /f "delims=0123456789" %%C in ("%choice%") do set "isNum=0"
 set "matched=0"
-if "%isNum%"=="1" (
-    if %choice% geq 1 if %choice% leq %MAX_PROGS% (
-        for %%V in (OPT%choice%) do (
-            if "!%%V!"=="%ON%" (set "%%V=%OFF%") else (set "%%V=%ON%")
-        )
-        set "matched=1"
+if "!isNum!"=="1" if defined OPT!choice! (
+    for %%V in (OPT!choice!) do (
+        if "!%%V!"=="%ON%" (set "%%V=%OFF%") else (set "%%V=%ON%")
     )
+    set "matched=1"
 )
 if "!matched!"=="0" (
-    echo. & echo Invalid or out-of-range input: %choice%
+    echo. & echo Invalid or out-of-range input: !choice!
     pause
 )
 goto :eof
@@ -383,7 +400,7 @@ for /L %%i in (1,1,%MAX_PROGS%) do set "OPT%%i=%OFF%"
 goto :eof
 
 :TOGGLE_VERSION
-if "%OPTV%"=="365" (set "OPTV=2024") else if "%OPTV%"=="2024" (set "OPTV=2021") else if "%OPTV%"=="2021" (set "OPTV=2019") else if "%OPTV%"=="2019" (set "OPTV=2016") else (set "OPTV=365")
+if "%OPTV%"=="365" (set "OPTV=2024") else if "%OPTV%"=="2024" (set "OPTV=2021") else if "%OPTV%"=="2021" (set "OPTV=2019") else (set "OPTV=365")
 goto :eof
 
 :TOGGLE_LANGUAGE
@@ -428,7 +445,8 @@ if defined INST_PROJECT set "INST9=%ON%"
 if defined INST_PROOF   set "INST10=%ON%"
 
 if defined INST_SUITE (
-    for %%Y in (2024 2021 2019 2016) do (
+    rem Perpetual VL channels apply to volume products only
+    if not "!INST_SUITE:Volume=!"=="!INST_SUITE!" for %%Y in (2024 2021 2019) do (
         if not "!INST_SUITE:%%Y=!"=="!INST_SUITE!" set "INST_CHANNEL=PerpetualVL%%Y"
     )
     for /f "tokens=2,*" %%A in ('reg query "%C2R%" /v "!INST_SUITE!.ExcludedApps" 2^>nul ^| find "ExcludedApps"') do set "EXCL=%%B"
@@ -457,9 +475,9 @@ if not defined LANG_ID set "LANG_ID=%OPTL%"
 set "CPU_ID=%INST_CPU%"
 if not defined CPU_ID set "CPU_ID=%CPU%"
 set "CH_ATTR="
-if defined INST_CHANNEL set "CH_ATTR= Channel="%INST_CHANNEL%"" 
+if defined INST_CHANNEL set "CH_ATTR= Channel="%INST_CHANNEL%""
 set "VER_ATTR="
-if defined INST_VER if not "%USE_VER%"=="0" set "VER_ATTR= Version="%INST_VER%"" 
+if defined INST_VER if not "%USE_VER%"=="0" set "VER_ATTR= Version="%INST_VER%""
 
 :: Count suite apps to remove / to keep
 set /a SEL_SUITE=0, KEEP_SUITE=0
@@ -511,145 +529,51 @@ echo    ^<Property Name="ForceAppShutdown" Value="TRUE" /^> >> "%CONFIG_FILE%"
 echo ^</Configuration^> >> "%CONFIG_FILE%"
 
 if not exist "%CONFIG_FILE%" (
-    echo. & echo [ERROR] Failed to create configuration file!
-    pause & goto OFFICE_MENU
+    echo. & echo [ERROR] Failed to create configuration file
+    exit /b 1
 )
-goto :eof
+exit /b 0
 
+:: Build installation / download configuration
 :CONFIG
 echo Creating Configuration File for Microsoft Office %OPTV%
 call :DEL_CONFIG
 
-echo ^<?xml version="1.0" encoding="utf-8"?^> > "%CONFIG_FILE%"
-echo ^<Configuration^> >> "%CONFIG_FILE%"
-
+:: Channel and product IDs for the selected version
 if "%OPTV%"=="365" (
-    echo    ^<Add OfficeClientEdition="%CPU%" Channel="Current" MigrateArch="TRUE"^> >> "%CONFIG_FILE%"
-) else if "%OPTV%"=="2024" (
-    echo    ^<Add OfficeClientEdition="%CPU%" Channel="PerpetualVL2024" MigrateArch="TRUE"^> >> "%CONFIG_FILE%"
-) else if "%OPTV%"=="2019" (
-    echo    ^<Add OfficeClientEdition="%CPU%" Channel="PerpetualVL2019" MigrateArch="TRUE"^> >> "%CONFIG_FILE%"
-) else if "%OPTV%"=="2016" (
-    echo    ^<Add OfficeClientEdition="%CPU%" Channel="PerpetualVL2016" MigrateArch="TRUE"^> >> "%CONFIG_FILE%"
-) else if "%OPTV%"=="2021" (
-    echo    ^<Add OfficeClientEdition="%CPU%" Channel="PerpetualVL2021" MigrateArch="TRUE"^> >> "%CONFIG_FILE%"
+    set "CHANNEL=Current"
+    set "SUITE_ID=O365ProPlusRetail"
+    set "VISIO_ID=VisioProRetail"
+    set "PROJECT_ID=ProjectProRetail"
+) else (
+    set "CHANNEL=PerpetualVL%OPTV%"
+    set "SUITE_ID=ProPlus%OPTV%Volume"
+    set "VISIO_ID=VisioPro%OPTV%Volume"
+    set "PROJECT_ID=ProjectPro%OPTV%Volume"
 )
 
 set "NEEDMAIN=%OFF%"
-if "%OPT1%"=="%ON%" set "NEEDMAIN=%ON%"
-if "%OPT2%"=="%ON%" set "NEEDMAIN=%ON%"
-if "%OPT3%"=="%ON%" set "NEEDMAIN=%ON%"
-if "%OPT4%"=="%ON%" set "NEEDMAIN=%ON%"
-if "%OPT5%"=="%ON%" set "NEEDMAIN=%ON%"
-if "%OPT6%"=="%ON%" set "NEEDMAIN=%ON%"
-if "%OPT7%"=="%ON%" set "NEEDMAIN=%ON%"
-if "%OPT11%"=="%ON%" set "NEEDMAIN=%ON%"
-if "%OPT12%"=="%ON%" set "NEEDMAIN=%ON%"
+for %%i in (1 2 3 4 5 6 7 11 12) do if "!OPT%%i!"=="%ON%" set "NEEDMAIN=%ON%"
+
+echo ^<?xml version="1.0" encoding="utf-8"?^> > "%CONFIG_FILE%"
+echo ^<Configuration^> >> "%CONFIG_FILE%"
+echo    ^<Add OfficeClientEdition="%CPU%" Channel="%CHANNEL%" MigrateArch="TRUE"^> >> "%CONFIG_FILE%"
 
 if "%NEEDMAIN%"=="%ON%" (
-    if "%OPTV%"=="365" (
-        echo      ^<Product ID="O365ProPlusRetail"^> >> "%CONFIG_FILE%"
-    ) else if "%OPTV%"=="2024" (
-        echo      ^<Product ID="ProPlus2024Volume"^> >> "%CONFIG_FILE%"
-    ) else if "%OPTV%"=="2019" (
-        echo      ^<Product ID="ProPlus2019Volume"^> >> "%CONFIG_FILE%"
-    ) else if "%OPTV%"=="2016" (
-        echo      ^<Product ID="ProPlus2016Volume"^> >> "%CONFIG_FILE%"
-    ) else if "%OPTV%"=="2021" (
-        echo      ^<Product ID="ProPlus2021Volume"^> >> "%CONFIG_FILE%"
-    )
-
-    if "%OPTL%"=="ar-sa" (
-        echo        ^<Language ID="ar-sa" /^> >> "%CONFIG_FILE%"
-    ) else if "%OPTL%"=="en-us" (
-        echo        ^<Language ID="en-us" /^> >> "%CONFIG_FILE%"
-    ) else if "%OPTL%"=="fr-fr" (
-        echo        ^<Language ID="fr-fr" /^> >> "%CONFIG_FILE%"
-    ) else if "%OPTL%"=="MatchOS" (
-        echo        ^<Language ID="MatchOS" /^> >> "%CONFIG_FILE%"
-    )
-
+    echo      ^<Product ID="%SUITE_ID%"^> >> "%CONFIG_FILE%"
+    echo        ^<Language ID="%OPTL%" /^> >> "%CONFIG_FILE%"
     echo        ^<ExcludeApp ID="Lync" /^> >> "%CONFIG_FILE%"
     echo        ^<ExcludeApp ID="Groove" /^> >> "%CONFIG_FILE%"
     echo        ^<ExcludeApp ID="Bing" /^> >> "%CONFIG_FILE%"
-
-    if "%OPT1%"=="%OFF%" echo        ^<ExcludeApp ID="Word" /^> >> "%CONFIG_FILE%"
-    if "%OPT2%"=="%OFF%" echo        ^<ExcludeApp ID="Excel" /^> >> "%CONFIG_FILE%"
-    if "%OPT3%"=="%OFF%" echo        ^<ExcludeApp ID="PowerPoint" /^> >> "%CONFIG_FILE%"
-    if "%OPT4%"=="%OFF%" echo        ^<ExcludeApp ID="Outlook" /^> >> "%CONFIG_FILE%"
-    if "%OPT5%"=="%OFF%" echo        ^<ExcludeApp ID="OneNote" /^> >> "%CONFIG_FILE%"
-    if "%OPT6%"=="%OFF%" echo        ^<ExcludeApp ID="Publisher" /^> >> "%CONFIG_FILE%"
-    if "%OPT7%"=="%OFF%" echo        ^<ExcludeApp ID="Access" /^> >> "%CONFIG_FILE%"
-    if "%OPT11%"=="%OFF%" echo        ^<ExcludeApp ID="Teams" /^> >> "%CONFIG_FILE%"
-    if "%OPT12%"=="%OFF%" echo        ^<ExcludeApp ID="OneDrive" /^> >> "%CONFIG_FILE%"
-
+    for %%i in (1 2 3 4 5 6 7 11 12) do (
+        if "!OPT%%i!"=="%OFF%" echo        ^<ExcludeApp ID="!APP%%i!" /^> >> "%CONFIG_FILE%"
+    )
     echo      ^</Product^> >> "%CONFIG_FILE%"
 )
 
-if "%OPT8%"=="%ON%" (
-    if "%OPTV%"=="365" (
-        echo      ^<Product ID="VisioProRetail"^> >> "%CONFIG_FILE%"
-    ) else if "%OPTV%"=="2024" (
-        echo      ^<Product ID="VisioPro2024Volume"^> >> "%CONFIG_FILE%"
-    ) else if "%OPTV%"=="2019" (
-        echo      ^<Product ID="VisioPro2019Volume"^> >> "%CONFIG_FILE%"
-    ) else if "%OPTV%"=="2016" (
-        echo      ^<Product ID="VisioPro2016Volume"^> >> "%CONFIG_FILE%"
-    ) else if "%OPTV%"=="2021" (
-        echo      ^<Product ID="VisioPro2021Volume"^> >> "%CONFIG_FILE%"
-    )
-    if "%OPTL%"=="ar-sa" (
-        echo        ^<Language ID="ar-sa" /^> >> "%CONFIG_FILE%"
-    ) else if "%OPTL%"=="en-us" (
-        echo        ^<Language ID="en-us" /^> >> "%CONFIG_FILE%"
-    ) else if "%OPTL%"=="fr-fr" (
-        echo        ^<Language ID="fr-fr" /^> >> "%CONFIG_FILE%"
-    ) else if "%OPTL%"=="MatchOS" (
-        echo        ^<Language ID="MatchOS" /^> >> "%CONFIG_FILE%"
-    )
-    echo        ^<ExcludeApp ID="Bing" /^> >> "%CONFIG_FILE%"
-    echo      ^</Product^> >> "%CONFIG_FILE%"
-)
-
-if "%OPT9%"=="%ON%" (
-    if "%OPTV%"=="365" (
-        echo      ^<Product ID="ProjectProRetail"^> >> "%CONFIG_FILE%"
-    ) else if "%OPTV%"=="2024" (
-        echo      ^<Product ID="ProjectPro2024Volume"^> >> "%CONFIG_FILE%"
-    ) else if "%OPTV%"=="2019" (
-        echo      ^<Product ID="ProjectPro2019Volume"^> >> "%CONFIG_FILE%"
-    ) else if "%OPTV%"=="2016" (
-        echo      ^<Product ID="ProjectPro2016Volume"^> >> "%CONFIG_FILE%"
-    ) else if "%OPTV%"=="2021" (
-        echo      ^<Product ID="ProjectPro2021Volume"^> >> "%CONFIG_FILE%"
-    )
-    if "%OPTL%"=="ar-sa" (
-        echo        ^<Language ID="ar-sa" /^> >> "%CONFIG_FILE%"
-    ) else if "%OPTL%"=="en-us" (
-        echo        ^<Language ID="en-us" /^> >> "%CONFIG_FILE%"
-    ) else if "%OPTL%"=="fr-fr" (
-        echo        ^<Language ID="fr-fr" /^> >> "%CONFIG_FILE%"
-    ) else if "%OPTL%"=="MatchOS" (
-        echo        ^<Language ID="MatchOS" /^> >> "%CONFIG_FILE%"
-    )
-    echo        ^<ExcludeApp ID="Bing" /^> >> "%CONFIG_FILE%"
-    echo      ^</Product^> >> "%CONFIG_FILE%"
-)
-
-if "%OPT10%"=="%ON%" (
-    echo      ^<Product ID="ProofingTools"^> >> "%CONFIG_FILE%"
-    if "%OPTL%"=="ar-sa" (
-        echo        ^<Language ID="ar-sa" /^> >> "%CONFIG_FILE%"
-    ) else if "%OPTL%"=="en-us" (
-        echo        ^<Language ID="en-us" /^> >> "%CONFIG_FILE%"
-    ) else if "%OPTL%"=="fr-fr" (
-        echo        ^<Language ID="fr-fr" /^> >> "%CONFIG_FILE%"
-    ) else if "%OPTL%"=="MatchOS" (
-        echo        ^<Language ID="MatchOS" /^> >> "%CONFIG_FILE%"
-    )
-    echo        ^<ExcludeApp ID="Bing" /^> >> "%CONFIG_FILE%"
-    echo      ^</Product^> >> "%CONFIG_FILE%"
-)
+if "%OPT8%"=="%ON%" call :ADD_PRODUCT %VISIO_ID%
+if "%OPT9%"=="%ON%" call :ADD_PRODUCT %PROJECT_ID%
+if "%OPT10%"=="%ON%" call :ADD_PRODUCT ProofingTools
 
 echo    ^</Add^> >> "%CONFIG_FILE%"
 echo    ^<Updates Enabled="FALSE" /^> >> "%CONFIG_FILE%"
@@ -662,9 +586,17 @@ echo    ^</AppSettings^> >> "%CONFIG_FILE%"
 echo ^</Configuration^> >> "%CONFIG_FILE%"
 
 if not exist "%CONFIG_FILE%" (
-    echo. & echo [ERROR] Failed to create configuration file!
-	pause & goto OFFICE_MENU
+    echo. & echo [ERROR] Failed to create configuration file
+    exit /b 1
 )
+exit /b 0
+
+:ADD_PRODUCT
+:: %1 = product ID
+echo      ^<Product ID="%~1"^> >> "%CONFIG_FILE%"
+echo        ^<Language ID="%OPTL%" /^> >> "%CONFIG_FILE%"
+echo        ^<ExcludeApp ID="Bing" /^> >> "%CONFIG_FILE%"
+echo      ^</Product^> >> "%CONFIG_FILE%"
 goto :eof
 
 :DEL_CONFIG
@@ -672,5 +604,5 @@ if exist "%CONFIG_FILE%" del /f /q "%CONFIG_FILE%" >nul 2>&1
 goto :eof
 
 :CHOICE
-choice /C YN /N /M "%~1 [Y/n]: "
+choice /C YN /N /M "%~1 [Y/N]: "
 goto :eof
