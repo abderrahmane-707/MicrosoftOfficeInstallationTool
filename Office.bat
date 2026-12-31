@@ -58,6 +58,7 @@ echo    [U] Action:       %ACT_MSG%
 if "%OPTA%"=="INSTALL" echo    [V] Version:      %VERSION_MSG%
 if "%OPTA%"=="INSTALL" echo    [L] Language:     %LANG_MSG%
 if "%OPTA%"=="INSTALL" echo    [M] Mode:         %MOD_MSG%
+echo    [C] Activate        
 echo.
 echo              ---------------------------------------------------------------------------
 echo.
@@ -75,6 +76,7 @@ if /i "%choice%"=="A" (call :SELECT_ALL & goto OFFICE_MENU)
 if /i "%choice%"=="D" (call :DESELECT_ALL & goto OFFICE_MENU)
 if /i "%choice%"=="S" goto CONTINUE
 if /i "%choice%"=="U" (call :TOGGLE_ACTION & goto OFFICE_MENU)
+if /i "%choice%"=="C" (cls & call :ACTIVATE & pause & goto OFFICE_MENU)
 
 call :TOGGLE_ITEM
 goto OFFICE_MENU
@@ -182,11 +184,7 @@ goto END
 echo Disabling Microsoft Office Telemetry
 reg add "HKLM\SOFTWARE\Microsoft\Office\Common\ClientTelemetry" /v "DisableTelemetry" /t REG_DWORD /d "00000001" /f >nul
 
-echo. & call :CHOICE "Do you want to activate Microsoft Office using (MAS)?"
-if %errorlevel% equ 1 (
-    echo. & echo The script will open in a new window. Follow the on-screen instructions
-    powershell -NoP -EP Bypass -c "irm https://get.activated.win | iex"
-)
+echo. & call :ACTIVATE
 
 call :DEL_CONFIG
 echo. & echo The operation is done.
@@ -617,4 +615,10 @@ if /i "!ANS!"=="N" exit /b 2
 echo. & echo Please enter Y or N
 goto CHOICE
 
+:ACTIVATE
+call :CHOICE "Do you want to activate Microsoft Office using (MAS)?" Y
+if %errorlevel% equ 1 (
+    echo. & echo The script will open in a new window. Follow the on-screen instructions
+    powershell -NoP -EP Bypass -c "irm https://get.activated.win | iex"
+)
 goto :eof
