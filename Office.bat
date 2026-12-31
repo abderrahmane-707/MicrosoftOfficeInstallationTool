@@ -114,7 +114,7 @@ echo    Installation Version: %OPTV%
 echo    Language: %LANG_MSG%
 echo    Installation Mode: %MOD_MSG%
 
-echo. & call :CHOICE "Do you want to continue?"
+echo. & call :CHOICE "Do you want to continue?" Y
 if errorlevel 2 (
     echo. & echo The operation was cancelled
     pause & goto OFFICE_MENU
@@ -154,7 +154,7 @@ if not "!RC!"=="0" (
     pause & goto OFFICE_MENU
 )
 
-echo. & call :CHOICE "Deleting Microsoft Office Installation Files?"
+echo. & call :CHOICE "Delete Microsoft Office installation files?" N
 if errorlevel 2 goto END
 rd /s /q "Office"
 if exist "Office" (
@@ -234,7 +234,7 @@ echo Programs that will be REMOVED:
 for %%P in (!toRemove!) do echo     - %%~P
 
 echo. & echo All other installed Office programs will be kept.
-echo. & call :CHOICE "Do you want to continue?"
+echo. & call :CHOICE "Do you want to continue?" N
 if errorlevel 2 (
     echo. & echo The operation was cancelled
     pause & goto OFFICE_MENU
@@ -255,7 +255,7 @@ if not "!RC!"=="0" (
         echo.
         echo The installed build %INST_VER% may no longer be available on Microsoft servers.
         echo Retrying without a fixed version may update Office to the latest build.
-        call :CHOICE "Retry without a fixed version?"
+        call :CHOICE "Retry without a fixed version?" N
         if not errorlevel 2 (
             set "USE_VER=0"
             goto UNINSTALL_RUN
@@ -536,7 +536,6 @@ exit /b 0
 
 :: Build installation / download configuration
 :CONFIG
-echo Creating Configuration File for Microsoft Office %OPTV%
 call :DEL_CONFIG
 
 :: Channel and product IDs for the selected version
@@ -604,5 +603,18 @@ if exist "%CONFIG_FILE%" del /f /q "%CONFIG_FILE%" >nul 2>&1
 goto :eof
 
 :CHOICE
-choice /C YN /N /M "%~1 [Y/N]: "
+:: %1 = question, %2 = default answer (Y or N)
+:: Returns errorlevel 1 for Yes, 2 for No
+set "HINT=y/N"
+if /i "%~2"=="Y" set "HINT=Y/n"
+
+:: Pressing Enter keeps the default value
+set "ANS=%~2"
+set /p "ANS=%~1 [%HINT%]: "
+if /i "!ANS!"=="Y" exit /b 1
+if /i "!ANS!"=="N" exit /b 2
+
+echo. & echo Please enter Y or N
+goto CHOICE
+
 goto :eof
